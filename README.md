@@ -3,16 +3,17 @@
 [![CI](https://github.com/ihebooo/monitoring-in-a-box/actions/workflows/ci.yml/badge.svg)](https://github.com/ihebooo/monitoring-in-a-box/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**Prometheus + node_exporter + postgres_exporter + blackbox_exporter + Grafana in one Docker
+**Prometheus + Alertmanager + node_exporter + postgres_exporter + blackbox_exporter + Grafana in one Docker
 Compose file — a small, pinned, tested monitoring stack for Linux and PostgreSQL servers and
 the HTTPS endpoints in front of them.**
 
 CI starts the whole stack on every push and fails unless every Prometheus target is `up`,
 postgres_exporter reaches PostgreSQL, the HTTPS probes succeed and report certificate expiry,
-the alert rules load, and Grafana can query Prometheus through its provisioned datasource.
-The alert rules also have `promtool` unit tests.
+the alert rules load, Prometheus hands alerts to Alertmanager and Alertmanager routes them to
+the right receivers, and Grafana can query Prometheus through its provisioned datasource.
+The alert rules have `promtool` unit tests and the Alertmanager routing is checked with `amtool`.
 
-> Work in progress. Coming next: Alertmanager and ready-made Grafana dashboards.
+> Work in progress. Coming next: ready-made Grafana dashboards.
 
 ## Quick start
 
@@ -27,6 +28,7 @@ docker compose up -d
 | Service | URL | Notes |
 |---|---|---|
 | Prometheus | http://localhost:9090 | targets: *Status → Targets* |
+| Alertmanager | http://localhost:9093 | active alerts, silences; config in `alertmanager/alertmanager.yml` |
 | Grafana | http://localhost:3000 | login from `.env`; Prometheus datasource is pre-provisioned |
 | node_exporter | not published | scraped by Prometheus over the Compose network |
 | postgres_exporter | not published | job `postgres`, watches the demo PostgreSQL |
@@ -41,7 +43,8 @@ proxy with TLS in front, or set `BIND_ADDR=0.0.0.0` in `.env` on a trusted netwo
 | Path | Purpose |
 |---|---|
 | [`docker-compose.yml`](docker-compose.yml) | all services, pinned image versions, named volumes |
-| [`prometheus/prometheus.yml`](prometheus/prometheus.yml) | scrape jobs: `prometheus`, `node` (the Docker host), `grafana`, `postgres`, `blackbox-https` |
+| [`prometheus/prometheus.yml`](prometheus/prometheus.yml) | scrape jobs: `prometheus`, `node` (the Docker host), `grafana`, `alertmanager`, `postgres`, `blackbox-https`; sends alerts to Alertmanager |
+| [`alertmanager/alertmanager.yml`](alertmanager/alertmanager.yml) | notification routing: webhook for everything, e-mail for critical, inhibit rules |
 | [`prometheus/targets/https.yml`](prometheus/targets/https.yml) | HTTPS URLs to probe (file-based discovery, picked up without a reload) |
 | [`prometheus/rules/postgresql.yml`](prometheus/rules/postgresql.yml) | PostgreSQL alert rules (see below) |
 | [`prometheus/rules/blackbox.yml`](prometheus/rules/blackbox.yml) | HTTPS endpoint and certificate expiry alert rules (see below) |
@@ -83,7 +86,8 @@ Options: `-u URL`, `-t TIMEOUT`, `-i INTERVAL`, `-m MIN`, `-h`, `-V`. Useful aft
 | `PostgreSQLReplicationLag` | `pg_replication_lag_seconds > 30` on a standby only | 5m | warning |
 | `PostgreSQLTooManyConnections` | backends / `max_connections` > 80 % | 5m | warning |
 
-See them in Prometheus under *Alerts*. Alertmanager (notifications) comes in a later step.
+See them in Prometheus under *Alerts*; firing alerts are sent to Alertmanager (see
+[Notifications](#notifications-alertmanager)).
 Test the rules after editing them:
 
 ```bash
@@ -143,6 +147,44 @@ Internal sites signed by a private CA fail with "certificate signed by unknown a
 a module with `tls_config: { ca_file: /etc/blackbox/my-ca.pem }` in
 [`blackbox/blackbox.yml`](blackbox/blackbox.yml) and put the CA file in `blackbox/`.
 
+## Notifications (Alertmanager)
+
+Prometheus evaluates the rules and sends firing alerts to Alertmanager, which groups them,
+mutes duplicates and sends the notifications. Routing in
+[`alertmanager/alertmanager.yml`](alertmanager/alertmanager.yml):
+
+| Alert | Receivers | Repeat while firing |
+|---|---|---|
+| `severity="critical"` | `email-oncall` **and** `webhook-chat` | every 1h (e-mail), 4h (webhook) |
+| anything else (`warning`, no severity) | `webhook-chat` | every 4h |
+
+- Alerts are grouped by `alertname` + `instance`; the first notification waits 30 s so related
+  alerts arrive in one message. Resolved alerts are sent too (`send_resolved: true`).
+- **Inhibit rule:** a critical alert mutes the warnings of the same `instance` � when the site
+  is down (`EndpointDown`) you do not also get `TLSCertificateExpiringSoon` for it.
+- **Before using it:** replace `smtp.example.com`, `oncall@example.com` and the webhook URL
+  `https://hooks.example.com/alertmanager` with real ones. The webhook receives Alertmanager's
+  JSON payload; put a Slack / Teams / Mattermost bridge or your ticket system behind it.
+  If the file then holds an SMTP password, keep it out of git.
+
+Check the routing without sending anything, then send a real test alert:
+
+```bash
+docker compose exec alertmanager amtool config routes test   --config.file=/etc/alertmanager/alertmanager.yml severity=critical   # -> email-oncall,webhook-chat
+docker compose exec alertmanager amtool config routes show --config.file=/etc/alertmanager/alertmanager.yml
+
+docker compose exec alertmanager amtool --alertmanager.url=http://localhost:9093   alert add TestAlert severity=warning instance=test --annotation=summary="test, please ignore"
+```
+
+Silence an alert during maintenance (here: 2 hours for one server):
+
+```bash
+docker compose exec alertmanager amtool --alertmanager.url=http://localhost:9093   silence add instance=demo-postgres --duration=2h --comment="planned PostgreSQL restart"
+```
+
+After editing the file: `docker compose restart alertmanager` (silences are kept in the
+`alertmanager-data` volume).
+
 ## Monitor more Linux servers
 
 1. Install node_exporter on the server (package `prometheus-node-exporter` on Debian/Ubuntu,
@@ -164,7 +206,7 @@ a module with `tls_config: { ca_file: /etc/blackbox/my-ca.pem }` in
 - node_exporter runs with `pid: host` and the host's `/` mounted read-only at `/host`, so CPU,
   memory, disk and filesystem metrics are the host's. Network metrics are from the container's
   network namespace; use `network_mode: host` if you need the host interfaces.
-- Data lives in the named volumes `prometheus-data`, `grafana-data` and `postgres-data`;
+- Data lives in the named volumes `prometheus-data`, `alertmanager-data`, `grafana-data` and `postgres-data`;
   `docker compose down -v` deletes it. The PostgreSQL passwords in `.env` only apply when
   `postgres-data` is created the first time.
 - Prometheus retention defaults to 15 days (`PROMETHEUS_RETENTION`).

@@ -1,5 +1,6 @@
 # monitoring-in-a-box — Prometheus + node_exporter + Grafana + postgres_exporter (+ demo PostgreSQL)
 #                       + blackbox_exporter (HTTPS endpoints and certificate expiry)
+#                       + Alertmanager (notifications: webhook + e-mail)
 #
 #   cp .env.example .env      # set GRAFANA_ADMIN_PASSWORD
 #   docker compose up -d
@@ -23,6 +24,8 @@ services:
       - prometheus-data:/prometheus
     ports:
       - "${BIND_ADDR:-127.0.0.1}:9090:9090"
+    depends_on:
+      - alertmanager
     restart: unless-stopped
 
   node-exporter:
@@ -94,7 +97,22 @@ services:
     # not published: only Prometheus calls /probe, over the compose network
     restart: unless-stopped
 
+  # Receives firing alerts from Prometheus and sends the notifications (alertmanager/alertmanager.yml).
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --cluster.listen-address=       # single instance: no gossip cluster
+    volumes:
+      - ./alertmanager:/etc/alertmanager:ro
+      - alertmanager-data:/alertmanager # silences and notification log survive restarts
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:9093:9093"
+    restart: unless-stopped
+
 volumes:
   prometheus-data:
+  alertmanager-data:
   grafana-data:
   postgres-data:

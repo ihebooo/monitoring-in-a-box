@@ -1,0 +1,53 @@
+# Alertmanager: who gets notified, how often, and what is muted.
+#
+#   every alert           -> webhook "chat"  (Slack/Teams/Mattermost bridge, ticket system, ...)
+#   severity="critical"   -> e-mail to on-call as well
+#
+# Replace the example.com addresses before relying on it. Test the routing without sending
+# anything:
+#   docker compose exec alertmanager amtool config routes test \
+#     --config.file=/etc/alertmanager/alertmanager.yml severity=critical
+# Apply changes: docker compose restart alertmanager (or POST /-/reload).
+
+global:
+  resolve_timeout: 5m
+  smtp_smarthost: smtp.example.com:587
+  smtp_from: alertmanager@example.com
+  smtp_require_tls: true
+  # smtp_auth_username: alertmanager@example.com
+  # smtp_auth_password: "..."       # keep this file out of git once it holds a password
+
+route:
+  receiver: webhook-chat              # fallback; every alert also matches the last child route
+  group_by: [alertname, instance]
+  group_wait: 30s                     # wait for related alerts before the first notification
+  group_interval: 5m                  # new alerts joining an existing group
+  repeat_interval: 4h                 # still firing: remind every 4h
+  routes:
+    # critical: page on-call by e-mail, and keep going so the chat webhook gets it too
+    - matchers: ['severity="critical"']
+      receiver: email-oncall
+      repeat_interval: 1h
+      continue: true
+    # everything (warning and critical) goes to the chat webhook
+    - receiver: webhook-chat
+
+receivers:
+  - name: webhook-chat
+    webhook_configs:
+      # Receives Alertmanager's JSON payload (POST). Point it at your bridge or ticket system.
+      - url: https://hooks.example.com/alertmanager
+        send_resolved: true
+        max_alerts: 20
+
+  - name: email-oncall
+    email_configs:
+      - to: oncall@example.com
+        send_resolved: true
+
+# A critical alert mutes the warnings of the same instance, e.g. EndpointDown hides
+# TLSCertificateExpiringSoon, PostgreSQLDown hides PostgreSQLTooManyConnections.
+inhibit_rules:
+  - source_matchers: ['severity="critical"']
+    target_matchers: ['severity="warning"']
+    equal: [instance]

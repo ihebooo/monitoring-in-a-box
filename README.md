@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/ihebooo/monitoring-in-a-box/actions/workflows/ci.yml/badge.svg)](https://github.com/ihebooo/monitoring-in-a-box/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/ihebooo/monitoring-in-a-box)](https://github.com/ihebooo/monitoring-in-a-box/releases)
 
 **Prometheus + Alertmanager + node_exporter + postgres_exporter + blackbox_exporter + Grafana in one Docker
 Compose file — a small, pinned, tested monitoring stack for Linux and PostgreSQL servers and
@@ -14,7 +15,9 @@ the right receivers, Grafana can query Prometheus through its provisioned dataso
 provisioned dashboards returns data.
 The alert rules have `promtool` unit tests and the Alertmanager routing is checked with `amtool`.
 
-> Work in progress. Coming next: screenshots and a "monitor your own server in 10 minutes" guide.
+![Architecture: exporters on the left, Prometheus in the middle, Grafana and Alertmanager on the right](docs/architecture.svg)
+
+**New here? → [Monitor your own server in 10 minutes](docs/monitor-your-server-in-10-minutes.md)**
 
 ## Quick start
 
@@ -246,4 +249,4 @@ so a renamed metric cannot silently leave an empty panel.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE) · Changes per version: [CHANGELOG.md](CHANGELOG.md)

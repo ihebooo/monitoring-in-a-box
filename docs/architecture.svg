@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 470" width="900" height="470" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14">
+  <title>monitoring-in-a-box architecture</title>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+    </marker>
+    <style>
+      .box{fill:#f8fafc;stroke:#94a3b8;stroke-width:1.5}
+      .core{fill:#e0f2fe;stroke:#0284c7;stroke-width:2}
+      .out{fill:#dcfce7;stroke:#16a34a;stroke-width:1.5}
+      .src{fill:#fef9c3;stroke:#ca8a04;stroke-width:1.5}
+      .t{fill:#0f172a;font-weight:600}
+      .s{fill:#475569;font-size:12px}
+      .l{stroke:#475569;stroke-width:1.6;fill:none;marker-end:url(#arr)}
+      .lbl{fill:#475569;font-size:11.5px}
+      .frame{fill:none;stroke:#cbd5e1;stroke-dasharray:6 5;stroke-width:1.5}
+    </style>
+  </defs>
+  <rect width="900" height="470" fill="#ffffff"/>
+
+  <!-- what is watched -->
+  <text x="30" y="34" class="t">What is watched</text>
+  <rect x="20" y="50" width="190" height="70" rx="10" class="src"/>
+  <text x="115" y="80" text-anchor="middle" class="t">Linux servers</text>
+  <text x="115" y="100" text-anchor="middle" class="s">CPU, RAM, disks, network</text>
+
+  <rect x="20" y="190" width="190" height="70" rx="10" class="src"/>
+  <text x="115" y="220" text-anchor="middle" class="t">PostgreSQL</text>
+  <text x="115" y="240" text-anchor="middle" class="s">up, connections, lag, size</text>
+
+  <rect x="20" y="330" width="190" height="70" rx="10" class="src"/>
+  <text x="115" y="360" text-anchor="middle" class="t">HTTPS sites / APIs</text>
+  <text x="115" y="380" text-anchor="middle" class="s">answer + certificate expiry</text>
+
+  <!-- compose stack frame -->
+  <rect x="250" y="20" width="630" height="430" rx="14" class="frame"/>
+  <text x="866" y="42" text-anchor="end" class="s">docker compose (one host)</text>
+
+  <!-- exporters -->
+  <rect x="270" y="55" width="170" height="60" rx="10" class="box"/>
+  <text x="355" y="82" text-anchor="middle" class="t">node_exporter</text>
+  <text x="355" y="100" text-anchor="middle" class="s">:9100</text>
+
+  <rect x="270" y="195" width="170" height="60" rx="10" class="box"/>
+  <text x="355" y="222" text-anchor="middle" class="t">postgres_exporter</text>
+  <text x="355" y="240" text-anchor="middle" class="s">pg_monitor role, read-only</text>
+
+  <rect x="270" y="335" width="170" height="60" rx="10" class="box"/>
+  <text x="355" y="362" text-anchor="middle" class="t">blackbox_exporter</text>
+  <text x="355" y="380" text-anchor="middle" class="s">probes every 30 s</text>
+
+  <path d="M210 85 H266" class="l"/>
+  <path d="M210 225 H266" class="l"/>
+  <path d="M266 365 H210" class="l"/>
+  <text x="238" y="357" text-anchor="middle" class="lbl">probe</text>
+
+  <!-- prometheus -->
+  <rect x="490" y="170" width="170" height="110" rx="12" class="core"/>
+  <text x="575" y="205" text-anchor="middle" class="t">Prometheus</text>
+  <text x="575" y="225" text-anchor="middle" class="s">scrapes every 15 s</text>
+  <text x="575" y="243" text-anchor="middle" class="s">stores 15 days</text>
+  <text x="575" y="261" text-anchor="middle" class="s">evaluates alert rules</text>
+
+  <path d="M440 85 C470 85 470 190 486 200" class="l"/>
+  <path d="M440 225 H486" class="l"/>
+  <path d="M440 365 C470 365 470 260 486 250" class="l"/>
+  <text x="463" y="214" text-anchor="middle" class="lbl">scrape</text>
+
+  <!-- grafana -->
+  <rect x="700" y="60" width="160" height="70" rx="10" class="out"/>
+  <text x="780" y="90" text-anchor="middle" class="t">Grafana</text>
+  <text x="780" y="110" text-anchor="middle" class="s">2 dashboards, :3000</text>
+  <path d="M700 105 C660 105 600 120 590 166" class="l" style="marker-end:none;marker-start:url(#arr)"/>
+  <text x="640" y="128" text-anchor="middle" class="lbl">queries</text>
+
+  <!-- alertmanager -->
+  <rect x="700" y="200" width="160" height="70" rx="10" class="box"/>
+  <text x="780" y="230" text-anchor="middle" class="t">Alertmanager</text>
+  <text x="780" y="250" text-anchor="middle" class="s">group, route, silence</text>
+  <path d="M660 235 H696" class="l"/>
+  <text x="678" y="227" text-anchor="middle" class="lbl">alerts</text>
+
+  <!-- notifications -->
+  <rect x="700" y="330" width="75" height="60" rx="10" class="out"/>
+  <text x="737" y="358" text-anchor="middle" class="t">E-mail</text>
+  <text x="737" y="376" text-anchor="middle" class="s">critical</text>
+  <rect x="785" y="330" width="75" height="60" rx="10" class="out"/>
+  <text x="822" y="358" text-anchor="middle" class="t">Webhook</text>
+  <text x="822" y="376" text-anchor="middle" class="s">chat / tickets</text>
+  <path d="M760 270 L740 326" class="l"/>
+  <path d="M800 270 L820 326" class="l"/>
+</svg>

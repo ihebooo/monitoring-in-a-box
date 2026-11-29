@@ -10,10 +10,11 @@ the HTTPS endpoints in front of them.**
 CI starts the whole stack on every push and fails unless every Prometheus target is `up`,
 postgres_exporter reaches PostgreSQL, the HTTPS probes succeed and report certificate expiry,
 the alert rules load, Prometheus hands alerts to Alertmanager and Alertmanager routes them to
-the right receivers, and Grafana can query Prometheus through its provisioned datasource.
+the right receivers, Grafana can query Prometheus through its provisioned datasource, and every query of the two
+provisioned dashboards returns data.
 The alert rules have `promtool` unit tests and the Alertmanager routing is checked with `amtool`.
 
-> Work in progress. Coming next: ready-made Grafana dashboards.
+> Work in progress. Coming next: screenshots and a "monitor your own server in 10 minutes" guide.
 
 ## Quick start
 
@@ -29,7 +30,7 @@ docker compose up -d
 |---|---|---|
 | Prometheus | http://localhost:9090 | targets: *Status → Targets* |
 | Alertmanager | http://localhost:9093 | active alerts, silences; config in `alertmanager/alertmanager.yml` |
-| Grafana | http://localhost:3000 | login from `.env`; Prometheus datasource is pre-provisioned |
+| Grafana | http://localhost:3000 | login from `.env`; Prometheus datasource and two dashboards are pre-provisioned |
 | node_exporter | not published | scraped by Prometheus over the Compose network |
 | postgres_exporter | not published | job `postgres`, watches the demo PostgreSQL |
 | PostgreSQL (demo) | not published | only there so the alerts have something to watch |
@@ -51,7 +52,8 @@ proxy with TLS in front, or set `BIND_ADDR=0.0.0.0` in `.env` on a trusted netwo
 | [`blackbox/blackbox.yml`](blackbox/blackbox.yml) | blackbox_exporter module `https_2xx`: 2xx over valid TLS, IPv4 first |
 | [`prometheus/tests/`](prometheus/tests/) | `promtool test rules` unit tests for every alert |
 | [`postgres/initdb/`](postgres/initdb/) | creates the read-only `postgres_exporter` login (`pg_monitor`) |
-| [`grafana/provisioning/`](grafana/provisioning/) | Prometheus datasource (uid `prometheus`, default) |
+| [`grafana/provisioning/`](grafana/provisioning/) | Prometheus datasource (uid `prometheus`, default) and the dashboard provider |
+| [`grafana/dashboards/`](grafana/dashboards/) | dashboards as JSON: `Linux host` and `PostgreSQL` (see below) |
 | [`scripts/check_targets.sh`](scripts/check_targets.sh) | waits for all targets to be `up`; monitoring-style exit codes |
 | [`.env.example`](.env.example) | Grafana / PostgreSQL passwords, bind address, retention |
 
@@ -160,7 +162,7 @@ mutes duplicates and sends the notifications. Routing in
 
 - Alerts are grouped by `alertname` + `instance`; the first notification waits 30 s so related
   alerts arrive in one message. Resolved alerts are sent too (`send_resolved: true`).
-- **Inhibit rule:** a critical alert mutes the warnings of the same `instance` � when the site
+- **Inhibit rule:** a critical alert mutes the warnings of the same `instance` — when the site
   is down (`EndpointDown`) you do not also get `TLSCertificateExpiringSoon` for it.
 - **Before using it:** replace `smtp.example.com`, `oncall@example.com` and the webhook URL
   `https://hooks.example.com/alertmanager` with real ones. The webhook receives Alertmanager's
@@ -184,6 +186,31 @@ docker compose exec alertmanager amtool --alertmanager.url=http://localhost:9093
 
 After editing the file: `docker compose restart alertmanager` (silences are kept in the
 `alertmanager-data` volume).
+
+## Grafana dashboards
+
+Two dashboards are provisioned from [`grafana/dashboards/`](grafana/dashboards/) into the
+folder **monitoring-in-a-box**. Both have an **Instance** selector (multi-select, *All* by
+default), so they work for one server or fifty.
+
+| Dashboard | uid | Panels |
+|---|---|---|
+| [Linux host](grafana/dashboards/linux-host.json) | `linux-host` | up, uptime, cores, RAM, fullest filesystem; CPU %, load per core, memory %, swap, filesystem % per mount, disk I/O, network |
+| [PostgreSQL](grafana/dashboards/postgresql.json) | `postgresql` | up, primary/replica, % of `max_connections`, replication lag, total size; connections by state, commits/rollbacks per second, cache hit ratio, rows read/changed, size per database, deadlocks + temp files |
+
+- The thresholds on the stat panels match the alert rules (connections 80 %, filesystem 80/90 %),
+  so a red panel and a firing alert mean the same thing.
+- Memory uses `MemAvailable` (page cache that can be dropped counts as free); filesystems
+  exclude `tmpfs`, `overlay` and `squashfs`.
+- The Linux host instance list comes from `node_uname_info`, so servers you add under any job
+  name (e.g. `node-remote` below) show up automatically.
+- Provisioned dashboards cannot be saved from the UI (`allowUiUpdates: false`). To change one:
+  edit it in Grafana, *Share → Export → Save to file*, replace the JSON in `grafana/dashboards/`
+  and commit; Grafana reloads the folder every 30 s.
+
+CI checks that both dashboards are loaded and runs every panel query against Prometheus
+(`$instance` → all, `$__rate_interval` → `2m`); a query that returns nothing fails the build,
+so a renamed metric cannot silently leave an empty panel.
 
 ## Monitor more Linux servers
 

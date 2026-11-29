@@ -49,6 +49,17 @@ jobs:
           amtool config routes test "$cfg" --verify.receivers=webhook-chat             alertname=TLSCertificateExpiringSoon severity=warning instance=https://www.example.com
           amtool config routes test "$cfg" --verify.receivers=webhook-chat alertname=Unlabelled
           amtool config routes show "$cfg"
+      - name: Grafana dashboards are valid JSON with unique uids and the provisioned datasource
+        run: |
+          for f in grafana/dashboards/*.json; do
+            jq -e '(.uid | test("^[a-z0-9-]+$")) and (.panels | length > 0)
+                   and all(.panels[]; .datasource.uid == "prometheus"
+                       and all(.targets[]; .datasource.uid == "prometheus" and (.expr | length > 0)))' "$f" >/dev/null \
+              || { echo "invalid dashboard: $f"; exit 1; }
+            echo "$f: $(jq '.panels | length' "$f") panels"
+          done
+          dups=$(jq -r .uid grafana/dashboards/*.json | sort | uniq -d)
+          [ -z "$dups" ] || { echo "duplicate dashboard uid: $dups"; exit 1; }
       - name: blackbox_exporter config is valid
         run: |
           docker run --rm -v "$PWD/blackbox:/etc/blackbox:ro" \
@@ -134,6 +145,29 @@ jobs:
             | jq -e '.type == "prometheus" and .isDefault == true'
           curl -fsS -u "admin:$GRAFANA_ADMIN_PASSWORD" http://localhost:3000/api/datasources/uid/prometheus/health \
             | jq -e '.status == "OK"'
+      - name: Grafana dashboards are provisioned and every panel query returns data
+        run: |
+          for uid in linux-host postgresql; do
+            curl -fsS -u "admin:$GRAFANA_ADMIN_PASSWORD" "http://localhost:3000/api/dashboards/uid/$uid" \
+              | jq -e '.meta.provisioned == true and .meta.folderTitle == "monitoring-in-a-box"' >/dev/null
+            echo "dashboard $uid: provisioned"
+          done
+          q() { curl -fsS 'http://localhost:9090/api/v1/query' --data-urlencode "query=$1"; }
+          fail=0
+          # $instance -> all instances, $__rate_interval -> 2m; retry so rate() has two samples
+          while IFS=$'\t' read -r title expr; do
+            n=0
+            for _ in $(seq 1 20); do
+              n=$(q "$expr" | jq '.data.result | length')
+              [ "$n" -gt 0 ] && break
+              sleep 3
+            done
+            printf '%-50s %s series\n' "$title" "$n"
+            [ "$n" -gt 0 ] || { echo "  no data: $expr"; fail=1; }
+          done < <(jq -r '.title as $d | .panels[] | .title as $p | .targets[]
+                     | [($d + " / " + $p), (.expr | gsub("\\$__rate_interval"; "2m") | gsub("\\$instance"; ".+"))]
+                     | @tsv' grafana/dashboards/*.json)
+          exit "$fail"
       - name: Ports are bound to 127.0.0.1 only
         run: |
           docker compose port prometheus 9090 | grep -q '^127.0.0.1:'

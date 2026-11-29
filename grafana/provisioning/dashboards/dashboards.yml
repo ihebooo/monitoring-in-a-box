@@ -1,0 +1,16 @@
+apiVersion: 1
+
+# Loads every *.json in grafana/dashboards/ (mounted at /etc/grafana/dashboards).
+# Grafana re-reads the folder every 30 s, so edited JSON shows up without a restart.
+# Changes made in the UI are not written back: export the JSON and commit it.
+
+providers:
+  - name: monitoring-in-a-box
+    folder: monitoring-in-a-box
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    updateIntervalSeconds: 30
+    options:
+      path: /etc/grafana/dashboards
+      foldersFromFilesStructure: false

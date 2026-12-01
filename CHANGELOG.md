@@ -2,6 +2,13 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/) · versions: [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- README screenshots of both Grafana dashboards. CI takes them with headless Chrome from the
+  running stack, keeps them as the `dashboard-screenshots` artifact and, on `main`, attaches
+  them to the latest release, so the README always shows the current dashboards.
+
 ## [0.1.0] — 2026-11-30
 
 First release.

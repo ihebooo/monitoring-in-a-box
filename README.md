@@ -19,6 +19,16 @@ The alert rules have `promtool` unit tests and the Alertmanager routing is check
 
 **New here? → [Monitor your own server in 10 minutes](docs/monitor-your-server-in-10-minutes.md)**
 
+## Screenshots
+
+Taken by CI from the running stack on every push to `main` (last 15 minutes of data from the CI
+runner), so they always match the committed dashboards — see
+[`ci/screenshot-dashboards.cjs`](ci/screenshot-dashboards.cjs).
+
+| Linux host | PostgreSQL |
+|---|---|
+| [![Linux host dashboard: CPU, load, memory, filesystems, disk I/O, network](https://github.com/ihebooo/monitoring-in-a-box/releases/latest/download/linux-host.png)](https://github.com/ihebooo/monitoring-in-a-box/releases/latest/download/linux-host.png) | [![PostgreSQL dashboard: connections, replication, commits, cache hit ratio, database sizes](https://github.com/ihebooo/monitoring-in-a-box/releases/latest/download/postgresql.png)](https://github.com/ihebooo/monitoring-in-a-box/releases/latest/download/postgresql.png) |
+
 ## Quick start
 
 ```bash
@@ -58,6 +68,7 @@ proxy with TLS in front, or set `BIND_ADDR=0.0.0.0` in `.env` on a trusted netwo
 | [`grafana/provisioning/`](grafana/provisioning/) | Prometheus datasource (uid `prometheus`, default) and the dashboard provider |
 | [`grafana/dashboards/`](grafana/dashboards/) | dashboards as JSON: `Linux host` and `PostgreSQL` (see below) |
 | [`scripts/check_targets.sh`](scripts/check_targets.sh) | waits for all targets to be `up`; monitoring-style exit codes |
+| [`ci/screenshot-dashboards.cjs`](ci/screenshot-dashboards.cjs) | CI only: logs in to Grafana with headless Chrome and saves a PNG of each dashboard |
 | [`.env.example`](.env.example) | Grafana / PostgreSQL passwords, bind address, retention |
 
 ## `check_targets.sh`

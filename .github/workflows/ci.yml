@@ -67,6 +67,8 @@ jobs:
 
   stack:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # only used to attach the dashboard screenshots to the latest release
     env:
       GRAFANA_ADMIN_PASSWORD: ci-only-password
     steps:
@@ -168,6 +170,24 @@ jobs:
                      | [($d + " / " + $p), (.expr | gsub("\\$__rate_interval"; "2m") | gsub("\\$instance"; ".+"))]
                      | @tsv' grafana/dashboards/*.json)
           exit "$fail"
+      - name: Screenshot the Grafana dashboards
+        run: |
+          npm install --silent --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pptr" puppeteer-core@23.11.1
+          NODE_PATH="$RUNNER_TEMP/pptr/node_modules" node ci/screenshot-dashboards.cjs screenshots
+      - name: Keep the screenshots as a build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dashboard-screenshots
+          path: screenshots/*.png
+          retention-days: 30
+      - name: Attach the screenshots to the latest release (used by the README)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view --json tagName -q .tagName)
+          gh release upload "$tag" screenshots/*.png --clobber
+          echo "uploaded to release $tag"
       - name: Ports are bound to 127.0.0.1 only
         run: |
           docker compose port prometheus 9090 | grep -q '^127.0.0.1:'
